@@ -71,6 +71,9 @@ LIGHT_PRESETS: list[dict] = [
     {"key": "nightlight", "label": "Nightlight", "brightness_pct": 5, "color_temp_k": 2200},
     {"key": "bright", "label": "Bright", "brightness_pct": 100, "color_temp_k": 4500},
 ]
+# Water controls overlay: Back + presets right-aligned on the last row, smallest preset
+# on the idle Water key's slot (deck - RESERVED_WATER_OFFSET) so a double tap gives 100ml.
+WATER_PRESETS_ML: tuple[int, ...] = (100, 150, 200)
 MUSIC_PLAYLISTS_CONTENT_SLOTS_XL = (8, 9, 10, 11, 12, 13, 14, 15)
 MUSIC_PLAYLISTS_BACK_SLOT_XL = 18
 MUSIC_PLAYLISTS_NEXT_SLOT_XL = 22
@@ -689,13 +692,44 @@ class HomeActionDispatcher:
 
     def _water_key_config(self) -> dict:
         return {
-            "text": f"Water {self._manual_water_ml}ml",
+            "text": "Water",
             "color": "",
             "text_color": "",
             "component": self._component_name,
             "method": "do_command",
-            "args": [{"command": "water_manual"}],
+            "args": [{"command": "water_show_controls"}],
         }
+
+    def water_controls_key_configs(self, deck_key_count: int) -> dict[int, dict]:
+        first = deck_key_count - RESERVED_WATER_OFFSET
+        out: dict[int, dict] = {
+            first - 1: {
+                "text": "Back",
+                "color": "red",
+                "text_color": "white",
+                "component": self._component_name,
+                "method": "do_command",
+                "args": [{"command": "water_cancel"}],
+            },
+        }
+        for i, ml in enumerate(WATER_PRESETS_ML):
+            out[first + i] = {
+                "text": f"{ml}ml",
+                "color": "",
+                "text_color": "",
+                "component": self._component_name,
+                "method": "do_command",
+                "args": [{"command": "water_dispense", "ml": ml}],
+            }
+        return out
+
+    async def water_dispense(self, payload: Any) -> dict:
+        if self._waterer is None:
+            raise RuntimeError("no waterer configured")
+        ml = payload.get("ml") if isinstance(payload, Mapping) else None
+        if isinstance(ml, bool) or ml not in WATER_PRESETS_ML:
+            raise ValueError(f"unknown water preset: {ml!r}")
+        return await self._waterer.do_command({"command": "dispense_ml", "ml": int(ml)})
 
     def _feed_key_config(self) -> dict:
         return {

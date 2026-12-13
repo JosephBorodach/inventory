@@ -663,8 +663,8 @@ async def test_reserved_slots_render_when_deps_configured(tmp_path):
     await t._deck.push_layout()
     keys = [c for c in deck.commands if "update_display" in c][-1]["update_display"]["keys"]
     # Slots 12/13/14 on a 15-key deck are water/feed/thermostat.
-    assert keys["12"]["text"].startswith("Water")
-    assert keys["12"]["args"][0] == {"command": "water_manual"}
+    assert keys["12"]["text"] == "Water"
+    assert keys["12"]["args"][0] == {"command": "water_show_controls"}
     assert keys["13"]["text"] == "Feed"
     assert keys["13"]["args"][0] == {"command": "feed_show_confirm"}
     # Label shows the ACTION (press to turn it OFF), because thermostat is
@@ -763,6 +763,58 @@ async def test_do_command_wires_new_verbs(tmp_path):
     assert r["ok"] is True
     r = await t.do_command({"command": "thermostat_toggle"})
     assert r["position"] == 1
+
+
+# -- water controls overlay --------------------------------------------
+
+
+def _water_only(tmp_path, **kwargs):
+    return _with_reserved(tmp_path, feeder=False, thermostat=False, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "key_count,back,presets",
+    [(15, 11, (12, 13, 14)), (32, 28, (29, 30, 31)), (6, 2, (3, 4, 5))],
+)
+async def test_water_show_controls_paints_back_and_presets(tmp_path, key_count, back, presets):
+    t, deck = _water_only(tmp_path, deck_key_count=key_count)
+    await t.do_command({"command": "water_show_controls"})
+    keys = _last_keys(deck)
+    assert keys[str(back)]["text"] == "Back"
+    assert keys[str(back)]["args"][0] == {"command": "water_cancel"}
+    for slot, ml in zip(presets, (100, 150, 200), strict=True):
+        assert keys[str(slot)]["text"] == f"{ml}ml"
+        assert keys[str(slot)]["args"][0] == {"command": "water_dispense", "ml": ml}
+    painted = {str(back), *map(str, presets)}
+    assert all(cfg["text"] == " " for slot, cfg in keys.items() if slot not in painted)
+
+
+async def test_water_dispense_sends_preset_and_returns_to_main(tmp_path):
+    t, deck = _water_only(tmp_path)
+    await t.do_command({"command": "water_show_controls"})
+    # Viam's protobuf Struct delivers JSON numbers as floats.
+    await t.do_command({"command": "water_dispense", "ml": 150.0})
+    assert t._dispatcher._waterer.commands == [{"command": "dispense_ml", "ml": 150}]
+    assert _last_keys(deck)["12"]["text"] == "Water"
+
+
+async def test_water_dispense_rejects_non_preset_and_stays_on_overlay(tmp_path):
+    t, deck = _water_only(tmp_path)
+    await t.do_command({"command": "water_show_controls"})
+    with pytest.raises(ValueError, match="unknown water preset"):
+        await t.do_command({"command": "water_dispense", "ml": 175})
+    assert t._dispatcher._waterer.commands == []
+    assert _last_keys(deck)["12"]["text"] == "100ml"
+
+
+async def test_water_cancel_returns_to_main(tmp_path):
+    t, deck = _water_only(tmp_path)
+    await t.do_command({"command": "water_show_controls"})
+    await t.do_command({"command": "water_cancel"})
+    keys = _last_keys(deck)
+    assert keys["12"]["args"][0] == {"command": "water_show_controls"}
+    assert keys["11"]["text"] == " "
+    assert t._dispatcher._waterer.commands == []
 
 
 # -- reserved slot: light ----------------------------------------------
