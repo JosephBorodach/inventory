@@ -37,12 +37,12 @@ batteries — but the mechanics don't care what you're counting.
 | `streamdeck`     | string | no       | Optional `erh:viam-streamdeck:streamdeck-any` service name for deck fanout.      |
 | `deck_key_count` | int    | no       | Number of physical keys on the deck. Defaults to `15` (standard Stream Deck).    |
 | `state_path`     | string | no       | Override the JSON store path. Defaults to `~/.viam/inventory.json`.              |
-| `waterer`        | string | no       | Optional waterer generic service. Adds a "Water" key at slot `N-3`.              |
+| `waterer`        | string | no       | Optional waterer generic service. Adds a "Water" key at slot `N-3` that opens a Back / 100ml / 150ml / 200ml page. |
 | `feeder`         | string | no       | Optional feeder generic service. Adds a "Feed" key at slot `N-2`.                |
 | `thermostat_switch` | string | no    | Optional switch component. Adds a "Thermostat ON/OFF" toggle at slot `N-1`.      |
 | `shades`         | string | no       | Optional `viam:switchbot:curtain` component. Adds a "Shades OPEN/CLOSE" toggle at slot `N-6`. |
 | `christmas_switch` | string | no     | Optional switch component (e.g. a `viam:zigbee2mqtt:switch` plug). Adds a "Christmas ON/OFF" toggle at slot `N-7`. Skipped on decks with 7 or fewer keys. |
-| `manual_water_ml` | int   | no       | Amount to dispense on a manual Water button press. Defaults to `50`.             |
+| `manual_water_ml` | int   | no       | Amount `water_manual` dispenses. Defaults to `100`. Not used by the deck.        |
 
 The `state_sensor` should be configured with `queue_capacity: 1` and no data
 capture — its purpose is to hold the latest snapshot in memory for fast reads.
@@ -115,8 +115,14 @@ before the first mutation.
   the deck. Used by the web app's drag-to-reorder UI; safer than sequential
   `edit_item` calls because it can swap slots without hitting the "already
   assigned" collision check mid-move.
-- `water_manual({})` — Reserved-slot callback (also callable directly). Sends
-  `dispense_ml({ml: manual_water_ml})` to the configured `waterer`.
+- `water_manual({})` — Sends `dispense_ml({ml: manual_water_ml})` to the
+  configured `waterer`. Kept for direct callers; the deck uses the page below.
+- `water_show_controls({})` — Reserved-slot callback. Swaps the deck to Back
+  plus 100 / 150 / 200 ml keys (100ml lands on the Water key's slot). Returns
+  to the main grid after 15s idle.
+- `water_dispense({ml})` — Water-page callback. `ml` must be 100, 150 or 200;
+  sends `dispense_ml` to the `waterer`, then returns to the main grid.
+- `water_cancel({})` — Water-page Back key. Returns to the main grid.
 - `feed_now({})` — Reserved-slot callback. Sends `feed_now` to the configured
   `feeder`, which uses its own `target_meal_cups`.
 - `thermostat_toggle({})` — Reserved-slot callback. Reads current position of

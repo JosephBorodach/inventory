@@ -679,6 +679,19 @@ class Tracker(Generic):
         await self._deck.push_layout()
         return result
 
+    async def _water_show_controls(self) -> dict:
+        await self._deck.enter_water_controls()
+        return {"ok": True}
+
+    async def _water_cancel(self) -> dict:
+        await self._deck.exit_water_controls()
+        return {"ok": True}
+
+    async def _water_dispense_and_repaint(self, payload: Any) -> dict:
+        result = await self._dispatcher.water_dispense(payload)
+        await self._deck.exit_water_controls()
+        return result
+
     async def _feed_show_confirm(self) -> dict:
         await self._deck.enter_feed_confirm()
         return {"ok": True}
@@ -929,6 +942,12 @@ class Tracker(Generic):
             return await self._focus_step(command)
         if verb == "water_manual":
             return await self._dispatcher.water_manual(command)
+        if verb == "water_show_controls":
+            return await self._water_show_controls()
+        if verb == "water_cancel":
+            return await self._water_cancel()
+        if verb == "water_dispense":
+            return await self._water_dispense_and_repaint(command)
         if verb == "feed_now":
             return await self._feed_now_and_repaint(command)
         if verb == "feed_show_confirm":
